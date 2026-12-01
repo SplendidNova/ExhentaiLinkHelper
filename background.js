@@ -14,6 +14,7 @@ const DEFAULT_SETTINGS = {
   enableShortcutCopy: true,
   enableDomainSwapRedirect: false,
   enableFavCompactArchiver: true,
+  enableGalleryTitleCopy: true,
 
   // 2. 域名与重定向参数 (redirect)
   mirrorDomain: '',
@@ -73,7 +74,11 @@ const DEFAULT_SETTINGS = {
   exCookieIgneous: '',
   exCookieSk: '',
 
-  // 7. 测试器参数 (tester)
+  // 7. 画廊标题快捷复制参数 (titleCopy)
+  galleryTitleCopyMode: 'titles_only', // 'titles_only' | 'with_url'
+  galleryTitleConvertUrl: true,
+
+  // 8. 测试器参数 (tester)
   sampleGalleryPath: '/g/1000000/0123456789/'
 };
 
@@ -84,6 +89,7 @@ const SETTINGS_SECTION_KEYS = [
   'favorites',
   'tagStats',
   'cookies',
+  'titleCopy',
   'tester'
 ];
 
@@ -372,6 +378,12 @@ function mergeSettings(raw, baseDefaults = DEFAULT_SETTINGS) {
         : base.enableFavCompactArchiver !== undefined
           ? Boolean(base.enableFavCompactArchiver)
           : true,
+    enableGalleryTitleCopy:
+      src.enableGalleryTitleCopy !== undefined
+        ? Boolean(src.enableGalleryTitleCopy)
+        : base.enableGalleryTitleCopy !== undefined
+          ? Boolean(base.enableGalleryTitleCopy)
+          : true,
     domainSwapRedirectMode: resolvedSwapMode,
     redirectPriority: ['mirror', 'swap'].includes(src.redirectPriority)
       ? src.redirectPriority
@@ -479,6 +491,17 @@ function mergeSettings(raw, baseDefaults = DEFAULT_SETTINGS) {
       src.exCookieSk !== undefined
         ? cleanCookieValue(src.exCookieSk)
         : cleanCookieValue(base.exCookieSk),
+    galleryTitleCopyMode: ['titles_only', 'with_url'].includes(src.galleryTitleCopyMode)
+      ? src.galleryTitleCopyMode
+      : ['titles_only', 'with_url'].includes(base.galleryTitleCopyMode)
+        ? base.galleryTitleCopyMode
+        : 'titles_only',
+    galleryTitleConvertUrl:
+      src.galleryTitleConvertUrl !== undefined
+        ? Boolean(src.galleryTitleConvertUrl)
+        : base.galleryTitleConvertUrl !== undefined
+          ? Boolean(base.galleryTitleConvertUrl)
+          : true,
     sampleGalleryPath: normalizeSampleGalleryPath(
       src.sampleGalleryPath,
       base.sampleGalleryPath
@@ -496,7 +519,8 @@ function formatSettingsObjectForFile(rawSettings) {
       enableMirrorRedirect: s.enableMirrorRedirect,
       enableShortcutCopy: s.enableShortcutCopy,
       enableDomainSwapRedirect: s.enableDomainSwapRedirect,
-      enableFavCompactArchiver: s.enableFavCompactArchiver
+      enableFavCompactArchiver: s.enableFavCompactArchiver,
+      enableGalleryTitleCopy: s.enableGalleryTitleCopy
     },
     redirect: {
       mirrorDomain: s.mirrorDomain,
@@ -547,6 +571,10 @@ function formatSettingsObjectForFile(rawSettings) {
       exCookiePassHash: s.exCookiePassHash,
       exCookieIgneous: s.exCookieIgneous,
       exCookieSk: s.exCookieSk
+    },
+    titleCopy: {
+      galleryTitleCopyMode: s.galleryTitleCopyMode,
+      galleryTitleConvertUrl: s.galleryTitleConvertUrl
     },
     tester: {
       sampleGalleryPath: s.sampleGalleryPath

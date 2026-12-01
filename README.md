@@ -33,6 +33,10 @@
    - 当浏览 E-Hentai / ExHentai / 镜像站的收藏夹页面 (`favorites.php`) 且处于 **Compact 列表模式** (`table.itg.gltc`) 时，自动在每行最右侧添加「下载」按钮。
    - 点击「下载」按钮即按需提取画廊详情页的 `archiver.php` 地址并弹出官方 Archiver 窗口，效果等同进入画廊详情页点击 Archive Download；支持在弹窗与控制台随时开启或关闭。
 
+7. **画廊详情页标题快捷复制（功能 5，可开关）**
+   - 在画廊详情页 (`/g/<gid>/<token>/`) 的主信息卡片 (`div.gm`) 旁外挂一键复制面板（不影响 `#gd5` 内部排版，窄屏自动贴合至 `div.gm` 下方），支持分别复制 **Main Gallery Title (`#gn`)**、**Japanese Script Title (`#gj`)** 或 **全部标题**。
+   - 支持在「仅复制标题 (`titles_only`)」与「标题 + 画廊链接 (`with_url`)」两种模式间切换，且附带链接时支持复用功能 4A 的域名转换规则自动转为目标域名链接。
+
 ## 配置文件说明 (`settings.json`)
 
 项目将所有自定义参数集中管理在根目录的 `settings.json` 中（仓库提供脱敏模板 `settings.example.json`，`settings.json` 已加入 `.gitignore` 防止个人镜像站域名泄露）：
@@ -49,12 +53,13 @@
 
 | 分组 | 主要参数 | 说明 |
 | :--- | :--- | :--- |
-| `features` | `enableFavTransfer`, `enableTagStats`, `enableMirrorRedirect`, `enableShortcutCopy`, `enableDomainSwapRedirect`, `enableFavCompactArchiver` | 六大核心子功能的独立默认开关 |
+| `features` | `enableFavTransfer`, `enableTagStats`, `enableMirrorRedirect`, `enableShortcutCopy`, `enableDomainSwapRedirect`, `enableFavCompactArchiver`, `enableGalleryTitleCopy` | 七大核心子功能的独立默认开关 |
 | `redirect` | `mirrorDomain`, `mirrorSourceScope`, `domainSwapRedirectMode`, `redirectPriority`, `redirectExternalOnly`, `redirectDedupWindowMs` | 镜像站域名、表里站转换策略、优先级与重定向防重窗口 |
 | `shortcutCopy` | `copyTargetDomain`, `mirrorCopyTarget`, `customShortcut`, `copyDedupWindowMs`, `toastDurationMs`, `toastErrorDurationMs`, `badgeClearDelayMs` | 页面快捷键组合、复制目标域名、提示横幅与扩展角标停留时长 |
 | `favorites` | `defaultActiveSite`, `incrementalFavScan`, `readDelayMs`, `readDelayMinMs`, `importDelayMs`, `importDelayMinMs`, `importReverseOrder`, `importSkipExisting`, `importSaveEveryN`, `favPreviewLimit` | 默认操作站点、防封禁增量对比开关、收藏夹读取/导入请求间隔、倒序与断点续传策略、预览条数上限 |
 | `tagStats` | `officialApiUrl`, `apiBatchSize`, `tagDelayMs`, `tagDelayMinMs`, `tagCooldownEveryBatches`, `tagCooldownExtraMs`, `highlightTags`, `highlightTagLabel` | 官方 API 地址、每批查询数量、防风控批次冷却参数、自定义重点统计标签及显示名称 |
 | `cookies` | `enableExCookieManager`, `autoSyncEhToExCookie`, `syncCookieToMirror`, `preferExhentaiApi`, `autoRedirectUnavailableToEx`, `exCookieMemberId`, `exCookiePassHash`, `exCookieIgneous`, `exCookieSk` | ExHentai 里站 Cookie 自动同步、手动通行证配置、镜像站透传、里站 API 优先策略与表站不可见自动跳转 |
+| `titleCopy` | `galleryTitleCopyMode`, `galleryTitleConvertUrl` | 功能 5 画廊详情页标题复制模式（仅标题 / 标题+链接）及附带链接域名转换开关 |
 | `tester` | `sampleGalleryPath` | 控制台实时 URL 测试器的示例画廊路径 |
 
 > **注**：仅浏览器地址栏焦点下的「浏览器级全局快捷键初始建议值 (`Alt+C`)」受限于 Manifest V3 规范需静态声明在 `manifest.json` 的 `commands` 字段中，安装后可在 `chrome://extensions/shortcuts` 中自由修改。

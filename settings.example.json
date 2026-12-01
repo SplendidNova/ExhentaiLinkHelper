@@ -6,7 +6,8 @@
     "enableMirrorRedirect": false,
     "enableShortcutCopy": true,
     "enableDomainSwapRedirect": false,
-    "enableFavCompactArchiver": true
+    "enableFavCompactArchiver": true,
+    "enableGalleryTitleCopy": true
   },
   "redirect": {
     "mirrorDomain": "",
@@ -68,6 +69,10 @@
     "exCookiePassHash": "",
     "exCookieIgneous": "",
     "exCookieSk": ""
+  },
+  "titleCopy": {
+    "galleryTitleCopyMode": "titles_only",
+    "galleryTitleConvertUrl": true
   },
   "tester": {
     "sampleGalleryPath": "/g/1000000/0123456789/"

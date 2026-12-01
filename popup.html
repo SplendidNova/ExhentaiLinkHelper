@@ -193,6 +193,32 @@
         </label>
       </div>
     </section>
+
+    <section class="card">
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <div class="toggle-title">功能 5：画廊详情页标题快捷复制</div>
+          <div class="toggle-desc">在画廊详情页主信息卡片 (div.gm) 旁挂靠一键复制主标题/日文标题面板</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="enableGalleryTitleCopy">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="sub-fields">
+        <label class="field">
+          <span>复制内容模式</span>
+          <select id="galleryTitleCopyMode">
+            <option value="titles_only">仅复制标题（主标题 / 日文标题）</option>
+            <option value="with_url">标题 + 画廊链接（附带 URL）</option>
+          </select>
+        </label>
+        <label class="checkbox-row" id="galleryTitleConvertUrlRow">
+          <input type="checkbox" id="galleryTitleConvertUrl">
+          <span>附带链接时应用功能 4A 域名转换规则</span>
+        </label>
+      </div>
+    </section>
   </div>
   <script src="popup.js"></script>
 </body>

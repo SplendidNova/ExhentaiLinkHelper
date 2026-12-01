@@ -10,6 +10,9 @@
     enableExCookieManager: true,
     autoRedirectUnavailableToEx: true,
     enableFavCompactArchiver: true,
+    enableGalleryTitleCopy: true,
+    galleryTitleCopyMode: 'titles_only',
+    galleryTitleConvertUrl: true,
     copyTargetDomain: 'exhentai.org',
     mirrorDomain: '',
     mirrorCopyTarget: 'exhentai.org',
@@ -730,6 +733,640 @@
     favTableObserver.observe(table, { childList: true, subtree: true });
   }
 
+  const GALLERY_DETAIL_PATH_RE = /^\/g\/(\d+)\/([0-9a-f]{10})(?:\/|$)/i;
+
+  function isGalleryDetailPagePath(pathname) {
+    if (!pathname || typeof pathname !== 'string') return false;
+    const clean = pathname.split('?')[0].split('#')[0];
+    return GALLERY_DETAIL_PATH_RE.test(clean);
+  }
+
+  function extractGalleryTitlesFromDocument(doc) {
+    if (!doc) return { mainTitle: '', japaneseTitle: '' };
+    const gnEl =
+      (doc.getElementById && doc.getElementById('gn')) ||
+      (doc.querySelector && doc.querySelector('#gn'));
+    const gjEl =
+      (doc.getElementById && doc.getElementById('gj')) ||
+      (doc.querySelector && doc.querySelector('#gj'));
+    return {
+      mainTitle: gnEl && gnEl.textContent ? gnEl.textContent.trim() : '',
+      japaneseTitle: gjEl && gjEl.textContent ? gjEl.textContent.trim() : ''
+    };
+  }
+
+  function resolveGalleryUrlForTitleCopy(rawUrl, settings) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    let u;
+    try {
+      u = new URL(rawUrl.trim());
+    } catch {
+      return '';
+    }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    const m = u.pathname.match(GALLERY_DETAIL_PATH_RE);
+    const cleanUrl = m
+      ? `${u.protocol}//${u.host}/g/${m[1]}/${m[2].toLowerCase()}/`
+      : `${u.protocol}//${u.host}${u.pathname}`;
+
+    if (!settings || settings.galleryTitleConvertUrl !== false) {
+      const converted = convertUrlForCopy(cleanUrl, settings);
+      if (converted && converted.convertedUrl) {
+        return converted.convertedUrl;
+      }
+    }
+    return cleanUrl;
+  }
+
+  function formatGalleryTitleCopyText({ mainTitle, japaneseTitle, url, kind, includeUrl }) {
+    const gn = typeof mainTitle === 'string' ? mainTitle.trim() : '';
+    const gj = typeof japaneseTitle === 'string' ? japaneseTitle.trim() : '';
+    const lines = [];
+
+    if (kind === 'main') {
+      if (!gn) return '';
+      lines.push(gn);
+    } else if (kind === 'japanese') {
+      if (!gj) return '';
+      lines.push(gj);
+    } else {
+      if (gn && gj && gn !== gj) {
+        lines.push(gn, gj);
+      } else if (gn || gj) {
+        lines.push(gn || gj);
+      } else {
+        return '';
+      }
+    }
+
+    if (includeUrl && url && typeof url === 'string' && url.trim()) {
+      lines.push(url.trim());
+    }
+    return lines.join('\n');
+  }
+
+  let galleryTitleDockCleanup = null;
+
+  function resolveGalleryTitleMountPoint(doc) {
+    if (!doc) return null;
+    const gm = typeof doc.querySelector === 'function' ? doc.querySelector('div.gm') : null;
+    if (gm) {
+      return { container: gm, mode: 'gm' };
+    }
+    const gd2 = typeof doc.getElementById === 'function' ? doc.getElementById('gd2') : null;
+    if (gd2) {
+      return { container: gd2, mode: 'gd2' };
+    }
+    return null;
+  }
+
+  function computeGalleryTitleDockLayout({
+    gmRect,
+    viewportWidth,
+    scrollX = 0,
+    scrollY = 0,
+    parentLeft = 0,
+    parentTop = 0
+  }) {
+    if (!gmRect || typeof gmRect.right !== 'number' || typeof viewportWidth !== 'number') {
+      return { layout: 'inline-below', width: null, left: null, top: null };
+    }
+    const rightSpace = viewportWidth - gmRect.right;
+    if (rightSpace >= 178) {
+      return {
+        layout: 'dock-wide',
+        width: 160,
+        left: Math.round(gmRect.right + scrollX + 10 - parentLeft),
+        top: Math.round(gmRect.top + scrollY - parentTop)
+      };
+    }
+    if (rightSpace >= 108) {
+      return {
+        layout: 'dock-compact',
+        width: 96,
+        left: Math.round(gmRect.right + scrollX + 6 - parentLeft),
+        top: Math.round(gmRect.top + scrollY - parentTop)
+      };
+    }
+    return {
+      layout: 'inline-below',
+      width: typeof gmRect.width === 'number' && gmRect.width > 0 ? Math.round(gmRect.width) : null,
+      left: null,
+      top: null
+    };
+  }
+
+  function applyGmThemeToTitleBar(bar, gmEl) {
+    if (!bar || !gmEl || typeof window.getComputedStyle !== 'function') return;
+    const cs = window.getComputedStyle(gmEl);
+    if (!cs) return;
+    const isTransparent = (val) =>
+      !val || val === 'transparent' || val === 'rgba(0, 0, 0, 0)';
+    if (!isTransparent(cs.backgroundColor)) {
+      bar.style.setProperty('--eh-title-bg', cs.backgroundColor);
+    } else {
+      bar.style.removeProperty('--eh-title-bg');
+    }
+    if (!isTransparent(cs.borderTopColor)) {
+      bar.style.setProperty('--eh-title-border', cs.borderTopColor);
+    } else {
+      bar.style.removeProperty('--eh-title-border');
+    }
+    if (cs.color && !isTransparent(cs.color)) {
+      bar.style.setProperty('--eh-title-fg', cs.color);
+    } else {
+      bar.style.removeProperty('--eh-title-fg');
+    }
+  }
+
+  function getOffsetParentOrigin(bar, scrollX, scrollY) {
+    const offsetParent = bar && bar.offsetParent;
+    if (
+      !offsetParent ||
+      offsetParent === document.documentElement ||
+      typeof window.getComputedStyle !== 'function'
+    ) {
+      return { parentLeft: 0, parentTop: 0 };
+    }
+    const opStyle = window.getComputedStyle(offsetParent);
+    if (!opStyle || opStyle.position === 'static') {
+      return { parentLeft: 0, parentTop: 0 };
+    }
+    const opRect = offsetParent.getBoundingClientRect();
+    return {
+      parentLeft: opRect.left + scrollX + (parseFloat(opStyle.borderLeftWidth) || 0),
+      parentTop: opRect.top + scrollY + (parseFloat(opStyle.borderTopWidth) || 0)
+    };
+  }
+
+  function positionGalleryTitleBar(bar, gmEl) {
+    if (!bar || !gmEl || typeof gmEl.getBoundingClientRect !== 'function') return;
+    const gmRect = gmEl.getBoundingClientRect();
+    const viewportWidth =
+      (document.documentElement && document.documentElement.clientWidth) ||
+      window.innerWidth ||
+      0;
+    const scrollX = window.scrollX || window.pageXOffset || 0;
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+
+    const prelim = computeGalleryTitleDockLayout({
+      gmRect,
+      viewportWidth,
+      scrollX,
+      scrollY
+    });
+    bar.className = `eh-title-bar-${prelim.layout}`;
+
+    if (prelim.layout === 'inline-below') {
+      bar.style.left = '';
+      bar.style.top = '';
+      bar.style.width = prelim.width ? `${prelim.width}px` : '';
+      return;
+    }
+
+    const { parentLeft, parentTop } = getOffsetParentOrigin(bar, scrollX, scrollY);
+    const finalLayout = computeGalleryTitleDockLayout({
+      gmRect,
+      viewportWidth,
+      scrollX,
+      scrollY,
+      parentLeft,
+      parentTop
+    });
+    bar.style.width = `${finalLayout.width}px`;
+    bar.style.left = `${finalLayout.left}px`;
+    bar.style.top = `${finalLayout.top}px`;
+  }
+
+  function clearGalleryTitleDockListeners() {
+    if (typeof galleryTitleDockCleanup === 'function') {
+      galleryTitleDockCleanup();
+      galleryTitleDockCleanup = null;
+    }
+  }
+
+  function bindGalleryTitleDockListeners(bar, gmEl) {
+    clearGalleryTitleDockListeners();
+    if (!bar || !gmEl) return;
+
+    let rafId = 0;
+    const scheduleUpdate = () => {
+      if (rafId) return;
+      const requestFrame =
+        typeof window.requestAnimationFrame === 'function'
+          ? window.requestAnimationFrame.bind(window)
+          : (cb) => setTimeout(cb, 16);
+      rafId = requestFrame(() => {
+        rafId = 0;
+        if (!document.contains(bar) || !document.contains(gmEl)) {
+          clearGalleryTitleDockListeners();
+          return;
+        }
+        applyGmThemeToTitleBar(bar, gmEl);
+        positionGalleryTitleBar(bar, gmEl);
+      });
+    };
+
+    window.addEventListener('resize', scheduleUpdate, { passive: true });
+    window.addEventListener('load', scheduleUpdate, { passive: true });
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver === 'function') {
+      resizeObserver = new ResizeObserver(scheduleUpdate);
+      resizeObserver.observe(gmEl);
+    }
+
+    galleryTitleDockCleanup = () => {
+      if (rafId && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(rafId);
+      }
+      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('load', scheduleUpdate);
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
+    };
+  }
+
+  function ensureGalleryTitleStyles() {
+    if (document.getElementById('eh-gallery-title-style')) return;
+    const style = document.createElement('style');
+    style.id = 'eh-gallery-title-style';
+    style.textContent = `
+      #eh-gallery-title-bar,
+      #eh-gallery-title-bar * {
+        box-sizing: border-box;
+      }
+      #eh-gallery-title-bar {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-size: 11px;
+        line-height: 1.35;
+        text-align: left;
+        color: var(--eh-title-fg, inherit);
+        background: var(--eh-title-bg, rgba(128, 128, 128, 0.12));
+        border: 1px solid var(--eh-title-border, rgba(128, 128, 128, 0.3));
+        border-radius: 7px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+      }
+      #eh-gallery-title-bar.eh-title-bar-dock-wide {
+        position: absolute;
+        z-index: 10;
+        padding: 8px 8px 9px;
+      }
+      #eh-gallery-title-bar.eh-title-bar-dock-compact {
+        position: absolute;
+        z-index: 10;
+        padding: 6px;
+      }
+      #eh-gallery-title-bar.eh-title-bar-inline-below {
+        position: static;
+        margin: 8px auto;
+        max-width: calc(100% - 12px);
+        padding: 6px 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      #eh-gallery-title-bar.eh-title-bar-in-gd2 {
+        position: static;
+        margin-top: 8px;
+        padding: 6px 8px;
+        box-shadow: none;
+        background: rgba(128, 128, 128, 0.06);
+        background: color-mix(in srgb, currentColor 4%, transparent);
+        border: 1px dashed rgba(128, 128, 128, 0.32);
+      }
+      #eh-gallery-title-bar .eh-title-bar-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding-bottom: 5px;
+        margin-bottom: 6px;
+        border-bottom: 1px solid rgba(128, 128, 128, 0.22);
+        border-bottom-color: color-mix(in srgb, currentColor 14%, transparent);
+      }
+      #eh-gallery-title-bar.eh-title-bar-dock-compact .eh-title-bar-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 3px;
+        padding-bottom: 4px;
+        margin-bottom: 5px;
+      }
+      #eh-gallery-title-bar.eh-title-bar-inline-below .eh-title-bar-header {
+        padding-bottom: 0;
+        margin-bottom: 0;
+        border-bottom: none;
+        gap: 10px;
+      }
+      #eh-gallery-title-bar .eh-title-bar-heading {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.2px;
+        opacity: 0.85;
+        white-space: nowrap;
+      }
+      #eh-gallery-title-bar label.eh-title-mode-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        font-size: 11px;
+        font-weight: 500;
+        opacity: 0.88;
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+      }
+      #eh-gallery-title-bar label.eh-title-mode-toggle input[type="checkbox"] {
+        margin: 0;
+        padding: 0;
+        width: 12px;
+        height: 12px;
+        accent-color: currentColor;
+        cursor: pointer;
+        appearance: auto;
+      }
+      #eh-gallery-title-bar .eh-title-btn-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+      }
+      #eh-gallery-title-bar.eh-title-bar-dock-compact .eh-title-btn-grid {
+        grid-template-columns: 1fr;
+      }
+      #eh-gallery-title-bar.eh-title-bar-inline-below .eh-title-btn-grid,
+      #eh-gallery-title-bar.eh-title-bar-in-gd2 .eh-title-btn-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+      #eh-gallery-title-bar button.eh-title-copy-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        min-width: 0;
+        margin: 0;
+        padding: 4px 6px;
+        font-family: inherit;
+        font-size: 11px;
+        line-height: 1.35;
+        font-weight: 600;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        border-radius: 4px;
+        border: 1px solid rgba(128, 128, 128, 0.34);
+        border-color: color-mix(in srgb, currentColor 22%, transparent);
+        background: rgba(128, 128, 128, 0.12);
+        background: color-mix(in srgb, currentColor 8%, transparent);
+        color: inherit;
+        cursor: pointer;
+        appearance: none;
+        transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+      }
+      #eh-gallery-title-bar.eh-title-bar-inline-below button.eh-title-copy-btn,
+      #eh-gallery-title-bar.eh-title-bar-in-gd2 button.eh-title-copy-btn {
+        width: auto;
+        padding: 3px 10px;
+      }
+      #eh-gallery-title-bar button.eh-title-copy-btn.eh-title-copy-btn-full {
+        grid-column: 1 / -1;
+        background: rgba(128, 128, 128, 0.18);
+        background: color-mix(in srgb, currentColor 12%, transparent);
+      }
+      #eh-gallery-title-bar button.eh-title-copy-btn:hover:not(:disabled) {
+        background: rgba(128, 128, 128, 0.24);
+        background: color-mix(in srgb, currentColor 16%, transparent);
+        border-color: rgba(128, 128, 128, 0.55);
+        border-color: color-mix(in srgb, currentColor 42%, transparent);
+      }
+      #eh-gallery-title-bar button.eh-title-copy-btn.is-copied {
+        border-color: #16a34a;
+        background: rgba(22, 163, 74, 0.18);
+      }
+      #eh-gallery-title-bar button.eh-title-copy-btn:disabled {
+        opacity: 0.42;
+        cursor: not-allowed;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function removeGalleryTitleCopyUI() {
+    clearGalleryTitleDockListeners();
+    const bar = document.getElementById('eh-gallery-title-bar');
+    if (bar) bar.remove();
+    const styleEl = document.getElementById('eh-gallery-title-style');
+    if (styleEl) styleEl.remove();
+  }
+
+  function placeGalleryTitleBar(bar, mount) {
+    if (mount.mode === 'gm') {
+      const parent = mount.container.parentNode;
+      if (parent) {
+        if (bar.parentNode !== parent || mount.container.nextSibling !== bar) {
+          parent.insertBefore(bar, mount.container.nextSibling);
+        }
+      } else {
+        mount.container.appendChild(bar);
+      }
+      applyGmThemeToTitleBar(bar, mount.container);
+      positionGalleryTitleBar(bar, mount.container);
+      bindGalleryTitleDockListeners(bar, mount.container);
+      return;
+    }
+
+    clearGalleryTitleDockListeners();
+    bar.className = 'eh-title-bar-in-gd2';
+    bar.style.left = '';
+    bar.style.top = '';
+    bar.style.width = '';
+    bar.style.removeProperty('--eh-title-bg');
+    bar.style.removeProperty('--eh-title-border');
+    bar.style.removeProperty('--eh-title-fg');
+    if (bar.parentElement !== mount.container) {
+      mount.container.appendChild(bar);
+    }
+  }
+
+  function syncGalleryTitleCopyUI() {
+    if (
+      currentSettings.enableGalleryTitleCopy === false ||
+      !classifyHost(window.location.hostname, currentSettings) ||
+      !isGalleryDetailPagePath(window.location.pathname)
+    ) {
+      removeGalleryTitleCopyUI();
+      return;
+    }
+
+    const mount = resolveGalleryTitleMountPoint(document);
+    const titles = extractGalleryTitlesFromDocument(document);
+    if (!mount || (!titles.mainTitle && !titles.japaneseTitle)) {
+      removeGalleryTitleCopyUI();
+      return;
+    }
+
+    ensureGalleryTitleStyles();
+
+    const previewUrl = resolveGalleryUrlForTitleCopy(window.location.href, currentSettings);
+    const modeTooltip =
+      currentSettings.galleryTitleConvertUrl !== false
+        ? `附带转换后链接: ${previewUrl}`
+        : `附带当前页面链接: ${previewUrl}`;
+    const jpDefaultLabel = titles.japaneseTitle ? '日文标题' : '无日文';
+
+    const existingBar = document.getElementById('eh-gallery-title-bar');
+    if (existingBar) {
+      placeGalleryTitleBar(existingBar, mount);
+
+      const checkEl = document.getElementById('eh-title-include-url-check');
+      if (checkEl) {
+        checkEl.checked = currentSettings.galleryTitleCopyMode === 'with_url';
+        if (checkEl.parentElement) {
+          checkEl.parentElement.title = modeTooltip;
+        }
+      }
+      const mainBtn = existingBar.querySelector('[data-eh-title-kind="main"]');
+      if (mainBtn) {
+        mainBtn.disabled = !titles.mainTitle;
+        mainBtn.dataset.ehDefaultLabel = '主标题';
+      }
+      const jpBtn = existingBar.querySelector('[data-eh-title-kind="japanese"]');
+      if (jpBtn) {
+        jpBtn.disabled = !titles.japaneseTitle;
+        jpBtn.dataset.ehDefaultLabel = jpDefaultLabel;
+        if (!jpBtn.classList.contains('is-copied')) {
+          jpBtn.textContent = jpDefaultLabel;
+        }
+      }
+      return;
+    }
+
+    const bar = document.createElement('div');
+    bar.id = 'eh-gallery-title-bar';
+
+    const header = document.createElement('div');
+    header.className = 'eh-title-bar-header';
+
+    const heading = document.createElement('span');
+    heading.className = 'eh-title-bar-heading';
+    heading.textContent = '标题复制';
+
+    const includeLabel = document.createElement('label');
+    includeLabel.className = 'eh-title-mode-toggle';
+    includeLabel.title = modeTooltip;
+
+    const includeCheck = document.createElement('input');
+    includeCheck.type = 'checkbox';
+    includeCheck.id = 'eh-title-include-url-check';
+    includeCheck.checked = currentSettings.galleryTitleCopyMode === 'with_url';
+
+    const includeText = document.createElement('span');
+    includeText.textContent = '含链接';
+
+    includeLabel.appendChild(includeCheck);
+    includeLabel.appendChild(includeText);
+    header.appendChild(heading);
+    header.appendChild(includeLabel);
+
+    const grid = document.createElement('div');
+    grid.className = 'eh-title-btn-grid';
+
+    const makeCopyButton = (kind, labelText, enabled, titleAttr, isFullWidth) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = isFullWidth ? 'eh-title-copy-btn eh-title-copy-btn-full' : 'eh-title-copy-btn';
+      btn.setAttribute('data-eh-title-kind', kind);
+      btn.dataset.ehDefaultLabel = labelText;
+      btn.textContent = labelText;
+      btn.disabled = !enabled;
+      if (titleAttr) btn.title = titleAttr;
+      btn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const latest = extractGalleryTitlesFromDocument(document);
+        const includeUrl = Boolean(includeCheck.checked);
+        const targetUrl = resolveGalleryUrlForTitleCopy(window.location.href, currentSettings);
+        const text = formatGalleryTitleCopyText({
+          mainTitle: latest.mainTitle,
+          japaneseTitle: latest.japaneseTitle,
+          url: targetUrl,
+          kind,
+          includeUrl
+        });
+        if (!text) {
+          showToast('未获取到可复制的画廊标题', '', true);
+          return;
+        }
+        const ok = await writeClipboard(text);
+        if (ok) {
+          if (btn.__ehCopiedTimer) {
+            clearTimeout(btn.__ehCopiedTimer);
+          }
+          btn.classList.add('is-copied');
+          btn.textContent = '已复制 ✓';
+          btn.__ehCopiedTimer = setTimeout(() => {
+            btn.classList.remove('is-copied');
+            btn.textContent = btn.dataset.ehDefaultLabel || labelText;
+            btn.__ehCopiedTimer = null;
+          }, 1200);
+
+          const kindNames = {
+            main: '主标题',
+            japanese: '日文标题',
+            all: '全部标题'
+          };
+          showToast(
+            `已复制画廊${kindNames[kind] || '标题'}${includeUrl ? '（含链接）' : ''}`,
+            text,
+            false
+          );
+          sendBgMessage({
+            type: 'EH_NOTIFY_BADGE',
+            text: 'OK',
+            color: '#10b981'
+          });
+        } else {
+          showToast('写入剪贴板失败，请手动复制', text, true);
+        }
+      });
+      return btn;
+    };
+
+    grid.appendChild(
+      makeCopyButton('main', '主标题', Boolean(titles.mainTitle), '复制 Main Gallery Title (#gn)', false)
+    );
+    grid.appendChild(
+      makeCopyButton(
+        'japanese',
+        jpDefaultLabel,
+        Boolean(titles.japaneseTitle),
+        '复制 Japanese Script Title (#gj)',
+        false
+      )
+    );
+    grid.appendChild(
+      makeCopyButton(
+        'all',
+        '全部标题',
+        Boolean(titles.mainTitle || titles.japaneseTitle),
+        '同时复制主标题与日文标题',
+        true
+      )
+    );
+
+    bar.appendChild(header);
+    bar.appendChild(grid);
+
+    placeGalleryTitleBar(bar, mount);
+  }
+
   function maybeRunPageEnhancements() {
     if (pageCheckExecuted || !settingsLoaded) return;
     if (document.readyState === 'loading') return;
@@ -742,6 +1379,7 @@
       renderSadPandaHelper();
     }
     syncFavCompactArchiverUI();
+    syncGalleryTitleCopyUI();
   }
 
   function loadSettings() {
@@ -799,6 +1437,7 @@
           };
           if (document.readyState !== 'loading') {
             syncFavCompactArchiverUI();
+            syncGalleryTitleCopyUI();
           }
         }
       });
@@ -865,7 +1504,13 @@
       isSadPandaDocument,
       buildInnerSiteTargetUrl,
       isFavoritesPagePath,
-      extractArchiverUrlFromGalleryHtml
+      extractArchiverUrlFromGalleryHtml,
+      isGalleryDetailPagePath,
+      extractGalleryTitlesFromDocument,
+      resolveGalleryUrlForTitleCopy,
+      formatGalleryTitleCopyText,
+      resolveGalleryTitleMountPoint,
+      computeGalleryTitleDockLayout
     };
   }
 })();

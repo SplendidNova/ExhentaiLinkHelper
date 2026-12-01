@@ -987,6 +987,7 @@
       'favorites',
       'tagStats',
       'cookies',
+      'titleCopy',
       'tester'
     ];
     const flat = {};
@@ -1125,6 +1126,10 @@
     setEnableDomainSwapRedirect: document.getElementById('setEnableDomainSwapRedirect'),
     setIncrementalFavScan: document.getElementById('setIncrementalFavScan'),
     setEnableFavCompactArchiver: document.getElementById('setEnableFavCompactArchiver'),
+    setEnableGalleryTitleCopy: document.getElementById('setEnableGalleryTitleCopy'),
+    setGalleryTitleCopyMode: document.getElementById('setGalleryTitleCopyMode'),
+    setGalleryTitleConvertUrlRow: document.getElementById('setGalleryTitleConvertUrlRow'),
+    setGalleryTitleConvertUrl: document.getElementById('setGalleryTitleConvertUrl'),
     setMirrorDomain: document.getElementById('setMirrorDomain'),
     setMirrorSourceScope: document.getElementById('setMirrorSourceScope'),
     setDomainSwapRedirectMode: document.getElementById('setDomainSwapRedirectMode'),
@@ -2653,6 +2658,22 @@
     if (els.setEnableFavCompactArchiver) {
       els.setEnableFavCompactArchiver.checked = d.enableFavCompactArchiver !== false;
     }
+    if (els.setEnableGalleryTitleCopy) {
+      els.setEnableGalleryTitleCopy.checked = d.enableGalleryTitleCopy !== false;
+    }
+    if (els.setGalleryTitleCopyMode) {
+      els.setGalleryTitleCopyMode.value =
+        d.galleryTitleCopyMode === 'with_url' ? 'with_url' : 'titles_only';
+    }
+    if (els.setGalleryTitleConvertUrl) {
+      els.setGalleryTitleConvertUrl.checked = d.galleryTitleConvertUrl !== false;
+    }
+    if (els.setGalleryTitleConvertUrlRow && els.setGalleryTitleCopyMode) {
+      els.setGalleryTitleConvertUrlRow.classList.toggle(
+        'hidden',
+        els.setGalleryTitleCopyMode.value !== 'with_url'
+      );
+    }
 
     const highlightLabel = d.highlightTagLabel || DEFAULT_HIGHLIGHT_LABEL;
     if (els.setTagStatsDesc) {
@@ -3248,6 +3269,8 @@
       ['setEnableDomainSwapRedirect', 'enableDomainSwapRedirect'],
       ['setIncrementalFavScan', 'incrementalFavScan'],
       ['setEnableFavCompactArchiver', 'enableFavCompactArchiver'],
+      ['setEnableGalleryTitleCopy', 'enableGalleryTitleCopy'],
+      ['setGalleryTitleConvertUrl', 'galleryTitleConvertUrl'],
       ['setRedirectExternalOnly', 'redirectExternalOnly'],
       ['setEnableExCookieManager', 'enableExCookieManager'],
       ['setAutoSyncEhToExCookie', 'autoSyncEhToExCookie'],
@@ -3450,7 +3473,8 @@
       ['setDomainSwapRedirectMode', 'domainSwapRedirectMode'],
       ['setRedirectPriority', 'redirectPriority'],
       ['setCopyTargetDomain', 'copyTargetDomain'],
-      ['setMirrorCopyTarget', 'mirrorCopyTarget']
+      ['setMirrorCopyTarget', 'mirrorCopyTarget'],
+      ['setGalleryTitleCopyMode', 'galleryTitleCopyMode']
     ];
     selectPairs.forEach(([elId, key]) => {
       els[elId].addEventListener('change', () => {

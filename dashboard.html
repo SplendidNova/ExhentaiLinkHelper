@@ -369,6 +369,16 @@
                 <span class="slider"></span>
               </label>
             </div>
+            <div class="setting-item">
+              <div>
+                <strong>功能 5：画廊详情页标题快捷复制</strong>
+                <p class="muted">在画廊详情页主信息卡片 (div.gm) 旁挂靠一键复制 Main Gallery Title / Japanese Script Title 面板</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="setEnableGalleryTitleCopy">
+                <span class="slider"></span>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -434,6 +444,20 @@
             <button id="setOpenBrowserShortcutsBtn" class="btn btn-ghost">
               配置浏览器地址栏全局快捷键 (chrome://extensions/shortcuts)
             </button>
+
+            <div class="divider"></div>
+
+            <label class="field">
+              <span>画廊标题复制内容模式 (功能 5)</span>
+              <select id="setGalleryTitleCopyMode">
+                <option value="titles_only">仅复制标题（Main Gallery Title / Japanese Script Title）</option>
+                <option value="with_url">标题 + 画廊链接（附带 URL）</option>
+              </select>
+            </label>
+            <label class="checkbox-label" id="setGalleryTitleConvertUrlRow">
+              <input type="checkbox" id="setGalleryTitleConvertUrl">
+              <span>附带画廊链接时启用域名转换（复用功能 4A 目标域名设置）</span>
+            </label>
           </div>
         </div>
       </div>

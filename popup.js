@@ -42,7 +42,11 @@
     enableDomainSwapRedirect: document.getElementById('enableDomainSwapRedirect'),
     domainSwapRedirectMode: document.getElementById('domainSwapRedirectMode'),
     redirectPriority: document.getElementById('redirectPriority'),
-    redirectExternalOnly: document.getElementById('redirectExternalOnly')
+    redirectExternalOnly: document.getElementById('redirectExternalOnly'),
+    enableGalleryTitleCopy: document.getElementById('enableGalleryTitleCopy'),
+    galleryTitleCopyMode: document.getElementById('galleryTitleCopyMode'),
+    galleryTitleConvertUrlRow: document.getElementById('galleryTitleConvertUrlRow'),
+    galleryTitleConvertUrl: document.getElementById('galleryTitleConvertUrl')
   };
 
   function sendMessage(payload) {
@@ -126,6 +130,22 @@
     els.domainSwapRedirectMode.value = settings.domainSwapRedirectMode || 'e2ex';
     els.redirectPriority.value = settings.redirectPriority || 'mirror';
     els.redirectExternalOnly.checked = Boolean(settings.redirectExternalOnly);
+    if (els.enableGalleryTitleCopy) {
+      els.enableGalleryTitleCopy.checked = settings.enableGalleryTitleCopy !== false;
+    }
+    if (els.galleryTitleCopyMode) {
+      els.galleryTitleCopyMode.value =
+        settings.galleryTitleCopyMode === 'with_url' ? 'with_url' : 'titles_only';
+    }
+    if (els.galleryTitleConvertUrl) {
+      els.galleryTitleConvertUrl.checked = settings.galleryTitleConvertUrl !== false;
+    }
+    if (els.galleryTitleConvertUrlRow && els.galleryTitleCopyMode) {
+      els.galleryTitleConvertUrlRow.classList.toggle(
+        'hidden',
+        els.galleryTitleCopyMode.value !== 'with_url'
+      );
+    }
   }
 
   async function persistPartial(partial) {
@@ -268,9 +288,12 @@
       'enableMirrorRedirect',
       'enableShortcutCopy',
       'enableDomainSwapRedirect',
-      'redirectExternalOnly'
+      'redirectExternalOnly',
+      'enableGalleryTitleCopy',
+      'galleryTitleConvertUrl'
     ];
     toggleIds.forEach((id) => {
+      if (!els[id]) return;
       els[id].addEventListener('change', () => {
         persistPartial({ [id]: els[id].checked });
       });
@@ -281,7 +304,8 @@
       'copyTargetDomain',
       'mirrorCopyTarget',
       'domainSwapRedirectMode',
-      'redirectPriority'
+      'redirectPriority',
+      'galleryTitleCopyMode'
     ];
     selectIds.forEach((id) => {
       els[id].addEventListener('change', () => {
